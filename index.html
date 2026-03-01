@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>THHwords - 智慧背單字</title>
+    <style>
+        :root { --primary: #2c3e50; --accent: #3498db; --success: #27ae60; --error: #e74c3c; }
+        body { font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif; background: #ecf0f1; display: flex; justify-content: center; padding: 40px 20px; }
+        .container { background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 100%; max-width: 450px; text-align: center; }
+        h1 { color: var(--primary); margin-bottom: 5px; }
+        .subtitle { color: #7f8c8d; font-size: 0.9rem; margin-bottom: 25px; }
+        input[type="text"] { width: 100%; box-sizing: border-box; padding: 12px; margin: 15px 0; border: 2px solid #bdc3c7; border-radius: 10px; font-size: 1.1rem; }
+        input:focus { border-color: var(--accent); outline: none; }
+        button { background: var(--accent); color: white; border: none; padding: 12px 25px; border-radius: 10px; cursor: pointer; font-size: 1rem; width: 100%; margin-bottom: 10px; }
+        .word-card { display: none; }
+        #phonetic { color: #34495e; font-size: 1.2rem; margin: 10px 0; min-height: 1.5rem; }
+        #feedback { margin-top: 15px; font-weight: bold; min-height: 1.2rem; }
+        .hp { font-size: 1.5rem; margin-bottom: 10px; }
+        .error-count { font-size: 0.8rem; color: #7f8c8d; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>THHwords</h1>
+    <div class="subtitle">大人小孩的 AI 單字教練</div>
+
+    <div id="setup-area">
+        <input type="text" id="rawUrl" placeholder="貼上 GitHub Raw 網址 (words.json)">
+        <button onclick="startApp()">開始練習</button>
+    </div>
+
+    <div id="practice-area" class="word-card">
+        <div class="hp" id="hp-icons">❤️❤️❤️</div>
+        <h2 id="display-translation">載入中...</h2>
+        <div id="phonetic"></div>
+        <button onclick="playSound()" style="background:#95a5a6; width: auto; padding: 5px 15px;">🔊 聽發音</button>
+        
+        <input type="text" id="userInput" placeholder="請拼出單字並按 Enter" autocomplete="off" onkeyup="checkEnter(event)">
+        <div id="feedback"></div>
+        <div class="error-count" id="error-display">目前錯題累積：0 題</div>
+    </div>
+</div>
+
+<script>
+    let words = [];
+    let currentIndex = 0;
+    let hp = 3;
+    let errorVault = JSON.parse(localStorage.getItem('thh_errors')) || {};
+
+    async function startApp() {
+        const url = document.getElementById('rawUrl').value;
+        if(!url) return alert("請輸入網址");
+        
+        try {
+            const res = await fetch(url);
+            words = await res.json();
+            document.getElementById('setup-area').style.display = 'none';
+            document.getElementById('practice-area').style.display = 'block';
+            renderWord();
+            updateErrorDisplay();
+        } catch(e) { alert("讀取失敗，請檢查網址是否正確"); }
+    }
+
+    function renderWord() {
+        const current = words[currentIndex];
+        document.getElementById('display-translation').innerText = current.translation;
+        document.getElementById('phonetic').innerText = current.phonetic || '';
+        document.getElementById('userInput').value = '';
+        document.getElementById('feedback').innerText = '';
+        document.getElementById('userInput').focus();
+    }
+
+    function playSound() {
+        const utter = new SpeechSynthesisUtterance(words[currentIndex].word);
+        utter.lang = 'en-US';
+        speechSynthesis.speak(utter);
+    }
+
+    function checkEnter(e) {
+        if(e.key === 'Enter') {
+            const ans = document.getElementById('userInput').value.trim().toLowerCase();
+            const currentObj = words[currentIndex];
+            const correct = currentObj.word.toLowerCase();
+            const feedback = document.getElementById('feedback');
+
+            if(ans === correct) {
+                feedback.innerText = "✅ 正確！太棒了";
+                feedback.style.color = "var(--success)";
+                if (errorVault[correct]) {
+                    delete errorVault[correct];
+                    saveErrors();
+                }
+                setTimeout(() => {
+                    currentIndex = (currentIndex + 1) % words.length;
+                    renderWord();
+                }, 800);
+            } else {
+                hp--;
+                feedback.innerText = `❌ 錯誤，正確是：${currentObj.word}`;
+                feedback.style.color = "var(--error)";
+                if (!errorVault[correct]) {
+                    errorVault[correct] = { word: currentObj.word };
+                }
+                saveErrors();
+                updateHP();
+                if(hp <= 0) {
+                    alert("生命值耗盡！重新挑戰。");
+                    hp = 3;
+                    updateHP();
+                    renderWord();
+                }
+            }
+        }
+    }
+
+    function updateHP() {
+        document.getElementById('hp-icons').innerText = "❤️".repeat(hp);
+    }
+
+    function saveErrors() {
+        localStorage.setItem('thh_errors', JSON.stringify(errorVault));
+        updateErrorDisplay();
+    }
+
+    function updateErrorDisplay() {
+        document.getElementById('error-display').innerText = `目前錯題累積：${Object.keys(errorVault).length} 題`;
+    }
+</script>
+</body>
+</html>
